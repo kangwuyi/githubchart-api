@@ -44,21 +44,43 @@ This [ruby gem](https://github.com/akerl/githubchart)
 
 将此仓库设置为 github action
 
+# 使用 GitHub Actions 部署原生 `githubchart-api` 静态图表指南
+
+通过 **GitHub Actions + GitHub Pages**，可以直接在工作流中临时启动仓库原生的 Ruby (Sinatra) 服务（`app.rb`），抓取其渲染的原版 SVG 贡献图并发布为静态文件。该方案无需维护外部服务器，彻底消除冷启动延迟，同时保留原版（含月份、星期标签及自定义主题色）的视觉效果。
+
+---
+
+## 第一步：开启仓库读写权限
+
+1. 进入仓库页面（例如 `kangwuyi/githubchart-api`）。
+2. 点击顶部菜单栏的 **Settings** -> 左侧栏的 **Actions** -> **General**。
+3. 向下滚动至 **Workflow permissions**，勾选 **Read and write permissions**，然后点击 **Save**。
+
+---
+
+## 第二步：创建 GitHub Actions 工作流
+
+在仓库中新建文件 `.github/workflows/build-chart.yml`，粘贴以下完整配置（已适配 `master` 分支、Ruby 3.1 最新补丁版及 Node 24 运行环境）：
+
+```yaml
 name: Build Native GitHub Chart SVG
 
 on:
-schedule: # 每天 UTC 00:00（北京时间 08:00）自动更新 - cron: "0 0 \* \* \*"
-workflow_dispatch:
-push:
-branches: - master
+  schedule:
+    # 每天 UTC 00:00（北京时间/香港时间 08:00）自动更新
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - master
 
 permissions:
-contents: write
+  contents: write
 
 jobs:
-build-svg:
-runs-on: ubuntu-latest
-timeout-minutes: 10
+  build-svg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       # 1. 检出当前仓库代码（使用 v5 适配 Node 24 运行环境）
@@ -78,7 +100,7 @@ timeout-minutes: 10
           mkdir -p dist
           # 在后台启动 Sinatra 服务，监听 4567 端口
           bundle exec ruby app.rb -p 4567 &
-          SERVER_PID=$!
+          SERVER_PID=\$!
 
           # 等待 3 秒确保服务完全启动
           sleep 3
@@ -90,13 +112,36 @@ timeout-minutes: 10
           curl -f -s "http://localhost:4567/409ba5/kangwuyi" -o dist/githubchart-blue.svg
 
           # 关闭后台服务
-          kill $SERVER_PID
+          kill \$SERVER_PID
 
       # 4. 发布生成的静态 SVG 到 GitHub Pages
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          github_token: \${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           publish_branch: gh-pages
           force_orphan: true
+```
+
+> **提示**：如需为其他账号生成图表，将上述 `curl` 命令中的 `kangwuyi` 替换为目标 GitHub 用户名即可；如需其他配色，可将 `409ba5` 替换为任意不带 `#` 号的十六进制色值。
+
+---
+
+## 第三步：触发运行并开启 GitHub Pages
+
+1. 提交 `.github/workflows/build-chart.yml` 后，进入仓库顶部的 **Actions** 标签页。
+2. 等待 **Build Native GitHub Chart SVG** 工作流运行完成（显示绿色对勾），此时仓库会自动生成 `gh-pages` 分支。
+3. 进入仓库的 **Settings** -> 左侧栏的 **Pages**。
+4. 在 **Build and deployment** 下方：
+   - **Source** 选择 `Deploy from a branch`。
+   - **Branch** 选择 `gh-pages` 和 `/ (root)`，点击 **Save**。
+
+---
+
+## 第四步：引用生成的静态图表
+
+部署生效后（约 1 分钟），即可通过以下链接在博客、个人主页或 README 中直接引用：
+
+- **原版绿色主题**：`https://github.io`
+- **自定义蓝色主题**：`https://github.io`
