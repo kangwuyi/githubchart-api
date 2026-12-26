@@ -18,15 +18,15 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      # 1. 检出当前仓库代码（包含 app.rb、color.rb 和 Gemfile）
+      # 1. 检出当前仓库代码（使用 v5 适配 Node 24 运行环境）
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      # 2. 安装 Ruby 环境并自动安装 Gemfile 依赖
+      # 2. 显式指定 Ruby 3.1 最新补丁版（覆盖仓库内旧版 .ruby-version 的 3.1.2）
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          # 自动读取仓库内的 .ruby-version，若无版本冲突可直接安装依赖
+          ruby-version: "3.1"
           bundler-cache: true
 
       # 3. 后台启动 app.rb 服务并抓取原版渲染后的 SVG
@@ -40,11 +40,11 @@ jobs:
           # 等待 3 秒确保服务完全启动
           sleep 3
 
-          # 抓取默认绿色主题图表
-          curl -s http://127.0.0 -o dist/githubchart-green.svg
+          # 抓取默认绿色主题图表（本地 4567 端口）
+          curl -f -s "http://localhost:4567/kangwuyi" -o dist/githubchart-green.svg
 
-          # 抓取自定义颜色主题图表（示例：#409ba5 蓝色系，可按需修改或删除）
-          curl -s http://127.0.0 -o dist/githubchart-blue.svg
+          # 抓取自定义颜色主题图表（示例：#409ba5 蓝色系）
+          curl -f -s "http://localhost:4567/409ba5/kangwuyi" -o dist/githubchart-blue.svg
 
           # 关闭后台服务
           kill $SERVER_PID
