@@ -1,0 +1,59 @@
+name: Build Native GitHub Chart SVG
+
+on:
+  schedule:
+    # 每天 UTC 00:00（北京时间 08:00）自动更新
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: write
+
+jobs:
+  build-svg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # 1. 检出当前仓库代码（包含 app.rb、color.rb 和 Gemfile）
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. 安装 Ruby 环境并自动安装 Gemfile 依赖
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          # 自动读取仓库内的 .ruby-version，若无版本冲突可直接安装依赖
+          bundler-cache: true
+
+      # 3. 后台启动 app.rb 服务并抓取原版渲染后的 SVG
+      - name: Run App and Export SVGs
+        run: |
+          mkdir -p dist
+          # 在后台启动 Sinatra 服务，监听 4567 端口
+          bundle exec ruby app.rb -p 4567 &
+          SERVER_PID=$!
+
+          # 等待 3 秒确保服务完全启动
+          sleep 3
+
+          # 抓取默认绿色主题图表
+          curl -s http://127.0.0 -o dist/githubchart-green.svg
+
+          # 抓取自定义颜色主题图表（示例：#409ba5 蓝色系，可按需修改或删除）
+          curl -s http://127.0.0 -o dist/githubchart-blue.svg
+
+          # 关闭后台服务
+          kill $SERVER_PID
+
+      # 4. 发布生成的静态 SVG 到 GitHub Pages
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: gh-pages
+          force_orphan: true
